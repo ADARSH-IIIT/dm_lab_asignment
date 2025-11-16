@@ -1,24 +1,24 @@
+# ==============================================================================
+# FILE 2: app.py (This is your Streamlit app)
+#
+# Objective: Load the saved 'model.pkl' and use it to make live predictions
+# ==============================================================================
+
 import streamlit as st
 import pandas as pd
-import joblib
+import pickle
 import numpy as np
 
-# --- Page Configuration ---
-st.set_page_config(
-    page_title="Campus Placement Predictor",
-    page_icon="🎓",
-    layout="wide"
-)
-
-# --- Model Loading ---
-@st.cache_resource
+# --- 1. Load the Saved Model ---
+@st.cache_resource  # Caches the model so it doesn't reload on every interaction
 def load_model():
-    """Loads the pre-trained model from the .joblib file."""
+    """Loads the pickled model pipeline."""
     try:
-        model = joblib.load('placement_xgb_model.joblib')
+        with open('model.pkl', 'rb') as file:
+            model = pickle.load(file)
         return model
     except FileNotFoundError:
-        st.error("Model file 'placement_xgb_model.joblib' not found. Please place it in the same directory as app.py.")
+        st.error("Model file 'model.pkl' not found. Please place it in the same directory.")
         return None
     except Exception as e:
         st.error(f"Error loading model: {e}")
@@ -26,90 +26,81 @@ def load_model():
 
 model = load_model()
 
-# --- Page Title and Description ---
-st.title("🎓 Campus Placement Predictor")
+# --- 2. Page Configuration ---
+st.set_page_config(
+    page_title="🚢 Titanic Survival Prediction",
+    page_icon="🚢",
+    layout="centered"
+)
+st.title("🚢 Titanic Survival Prediction")
 st.markdown("""
-This app predicts whether a student will be placed in a campus recruitment drive.
-Fill in the student's details in the sidebar to get a prediction.
+This app uses the XGBoost model you trained in Google Colab to predict
+whether a passenger would have survived the Titanic disaster.
 """)
 
-# --- Sidebar for User Inputs ---
-st.sidebar.header("Enter Student Details:")
-
-# Dropdown options
-gender_options = ['M', 'F']
-ssc_b_options = ['Others', 'Central']
-hsc_b_options = ['Others', 'Central']
-hsc_s_options = ['Commerce', 'Science', 'Arts']
-degree_t_options = ['Sci&Tech', 'Comm&Mgmt', 'Others']
-workex_options = ['No', 'Yes']
-spec_options = ['Mkt&HR', 'Mkt&Fin']
-
-# --- Input Fields ---
-gender = st.sidebar.selectbox("Gender", gender_options)
-ssc_p = st.sidebar.slider("Secondary Education Percentage (SSC %)", 30.0, 100.0, 65.0, 0.1)
-ssc_b = st.sidebar.selectbox("Board of Secondary Education", ssc_b_options)
-
-hsc_p = st.sidebar.slider("Higher Secondary Education Percentage (HSC %)", 30.0, 100.0, 65.0, 0.1)
-hsc_b = st.sidebar.selectbox("Board of Higher Secondary Education", hsc_b_options)
-hsc_s = st.sidebar.selectbox("Stream of Higher Secondary Education", hsc_s_options)
-
-degree_p = st.sidebar.slider("Degree Percentage", 30.0, 100.0, 60.0, 0.1)
-degree_t = st.sidebar.selectbox("Degree Type", degree_t_options)
-
-workex = st.sidebar.selectbox("Work Experience", workex_options)
-etest_p = st.sidebar.slider("Employability Test Percentage (etest_p)", 30.0, 100.0, 70.0, 0.1)
-
-specialisation = st.sidebar.selectbox("MBA Specialisation", spec_options)
-mba_p = st.sidebar.slider("MBA Percentage", 30.0, 100.0, 60.0, 0.1)
-
-
-# --- Prediction Logic ---
-if st.sidebar.button("Predict Placement") and model is not None:
-    # 1. Create a DataFrame from the inputs
-    # Column names MUST match the 'features' list from train.py
-    input_data = {
-        'gender': [gender],
-        'ssc_p': [ssc_p],
-        'ssc_b': [ssc_b],
-        'hsc_p': [hsc_p],
-        'hsc_b': [hsc_b],
-        'hsc_s': [hsc_s],
-        'degree_p': [degree_p],
-        'degree_t': [degree_t],
-        'workex': [workex],
-        'etest_p': [etest_p],
-        'specialisation': [specialisation],
-        'mba_p': [mba_p]
-    }
-    input_df = pd.DataFrame(input_data)
-    
-    # 2. Make prediction
-    try:
-        prediction = model.predict(input_df) # Predicts 0 or 1
-        prediction_proba = model.predict_proba(input_df) # Gets probabilities
+# --- 3. User Input Form ---
+if model:
+    with st.form("prediction_form"):
+        st.header("Enter Passenger Details")
         
-        # 3. Display the results
-        st.header("Prediction Result")
+        # Split layout into columns for a cleaner look
+        col1, col2 = st.columns(2)
         
-        # Probability of 'Placed' (which is class 1)
-        prob_placed = prediction_proba[0][1] * 100
+        with col1:
+            pclass = st.selectbox("Passenger Class", options=[1, 2, 3], format_func=lambda x: f"{x}st Class")
+            sex = st.selectbox("Sex", options=['male', 'female'])
+            age = st.slider("Age", min_value=0, max_value=100, value=30, step=1)
+            sibsp = st.number_input("Siblings/Spouses Aboard", min_value=0, max_value=10, value=0, step=1)
+
+        with col2:
+            parch = st.number_input("Parents/Children Aboard", min_value=0, max_value=10, value=0, step=1)
+            fare = st.number_input("Fare Paid ($)", min_value=0.0, max_value=600.0, value=50.0, step=1.0)
+            embarked = st.selectbox("Port of Embarkation", 
+                                    options=['S', 'C', 'Q'], 
+                                    format_func=lambda x: {'S':'Southampton', 'C':'Cherbourg', 'Q':'Queenstown'}[x])
         
-        if prediction[0] == 1:
-            st.success(f"**Prediction: PLACED** (Probability: {prob_placed:.2f}%)")
-        else:
-            st.error(f"**Prediction: NOT PLACED** (Probability of Placement: {prob_placed:.2f}%)")
+        # Submit button
+        st.write("") # Add a little space
+        submitted = st.form_submit_button("Predict Survival", use_container_width=True)
 
-        with st.expander("See Prediction Details"):
-            st.write(f"**Model's Prediction:** {'Placed' if prediction[0] == 1 else 'Not Placed'}")
-            st.write(f"**Confidence (Placed):** `{prob_placed:.2f}%`")
-            st.write(f"**Confidence (Not Placed):** `{prediction_proba[0][0] * 100:.2f}%`")
-            st.subheader("Input Data Provided:")
-            st.dataframe(input_df)
+    # --- 4. Prediction Logic ---
+    if submitted:
+        # Create a DataFrame from the inputs
+        # The column names MUST match those used during training
+        input_data = pd.DataFrame({
+            'pclass': [pclass],
+            'sex': [sex],
+            'age': [age],
+            'sibsp': [sibsp],
+            'parch': [parch],
+            'fare': [fare],
+            'embarked': [embarked]
+            # Note: We don't need to provide all the *original* columns,
+            # just the ones our 'preprocessor' is set up to handle.
+        })
+        
+        st.subheader("Prediction Result")
+        with st.spinner("Analyzing..."):
+            # Make prediction
+            try:
+                prediction = model.predict(input_data)
+                prediction_proba = model.predict_proba(input_data)
+                
+                # Get the probabilities
+                prob_survived = prediction_proba[0][1]
+                prob_not_survived = prediction_proba[0][0]
 
-    except Exception as e:
-        st.error(f"An error occurred during prediction: {e}")
-        st.error("Please check your input values.")
+                # Display result
+                if prediction[0] == 1:
+                    st.success(f"**Prediction: SURVIVED** (Probability: {prob_survived:.1%})")
+                    st.balloons()
+                else:
+                    st.error(f"**Prediction: DID NOT SURVIVE** (Probability: {prob_not_survived:.1%})")
+                
+                st.write("---")
+                st.write(f"Full Probability: `{prob_survived:.1%}` Survived vs. `{prob_not_survived:.1%}` Did Not Survive")
 
-elif model is None:
-    st.info("The application is ready. Please add the 'placement_xgb_model.joblib' file to the app's directory to enable predictions.")
+            except Exception as e:
+                st.error(f"An error occurred during prediction: {e}")
+else:
+    st.warning("Model could not be loaded. Please ensure 'model.pkl' is present.")
